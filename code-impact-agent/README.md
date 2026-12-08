@@ -31,6 +31,19 @@ python -m venv .venv
 python -m pip install -r requirements.txt
 ```
 
+## Local web UI
+
+Install the optional UI dependency and start the app from the `code-impact-agent` directory:
+
+```powershell
+python -m pip install -r requirements-ui.txt
+python -m streamlit run ui_app.py --server.address 127.0.0.1
+```
+
+Open the local address printed by Streamlit (normally `http://localhost:8501`). Enter the target repository folder, base ref, and head ref, then choose **Analyze changes**. The default head `WORKTREE` includes local uncommitted changes; use `HEAD` to analyze the current commit. Fetch the base branch first if `origin/main` is not available locally.
+
+The UI shows the score on a gauge and the weighted risk dimensions as horizontal charts, along with changed symbols, likely impacted modules, recommended actions, and a JSON download. Gemini enrichment is optional; the key is entered as a password, passed only to the local analyzer process for that run, and not saved to disk. Only enable it for repositories approved for transmission to your Gemini provider. The UI binds to localhost and is intended for local development, not public hosting.
+
 Analyze uncommitted changes in an Eclipse working tree:
 
 ```powershell
@@ -117,9 +130,11 @@ Score bands: 0–30 low, 31–60 medium, 61–84 high, and 85–100 critical. Th
 .github/workflows/code-impact-review.yml
 code-impact-agent/
   impact_agent.py
+  ui_app.py
   schemas.py
   requirements.txt
   requirements-dev.txt
+  requirements-ui.txt
   eclipse/Code_Impact_Check.launch
   tests/
 ```

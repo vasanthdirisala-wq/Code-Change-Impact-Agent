@@ -6,6 +6,7 @@ that alters error-handling contracts, and runs impact_agent.py.
 """
 
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
@@ -100,11 +101,12 @@ def main():
 
         print("Running Code Change Impact Agent against Eclipse working-tree fix...\n")
         proc = subprocess.run(
-            ["python3", str(AGENT_DIR / "impact_agent.py"), "--repo", str(repo), "--base", "HEAD", "--head", "WORKTREE"],
+            [sys.executable, str(AGENT_DIR / "impact_agent.py"), "--repo", str(repo), "--base", "HEAD", "--head", "WORKTREE"],
             text=True,
         )
         print(f"\nExit code: {proc.returncode}")
+        return proc.returncode
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

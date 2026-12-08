@@ -33,7 +33,7 @@ class ImpactedModule(BaseModel):
 class ImpactReport(BaseModel):
     overall_risk_score: int = Field(..., ge=0, le=100)
     risk_level: Literal["LOW RISK", "MEDIUM RISK", "HIGH RISK", "CRITICAL RISK"]
-    merge_blocked: bool
+    threshold_reached: bool
     summary: str
     breakdown: RiskBreakdown
     changed_symbols: List[SymbolChange]

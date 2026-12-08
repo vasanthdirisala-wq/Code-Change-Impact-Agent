@@ -1,0 +1,85 @@
+name: Code Change Impact Review
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+
+jobs:
+  impact-review:
+    name: Analyze PR impact
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Check out trusted analyzer from PR base
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: trusted
+          fetch-depth: 0
+
+      - name: Check out PR source for read-only analysis
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: pr
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install trusted analyzer dependencies
+        run: python -m pip install -r trusted/code-impact-agent/requirements-dev.txt
+
+      - name: Test trusted analyzer
+        working-directory: trusted/code-impact-agent
+        run: python -m pytest tests -q
+
+      - name: Analyze PR
+        working-directory: trusted/code-impact-agent
+        env:
+          PR_REPOSITORY_PATH: ${{ github.workspace }}/pr
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: >-
+          python impact_agent.py
+          --repo "$PR_REPOSITORY_PATH"
+          --base "$PR_BASE_SHA"
+          --head "$PR_HEAD_SHA"
+          --json-out "$GITHUB_WORKSPACE/impact-report.json"
+          --md-out "$GITHUB_WORKSPACE/impact-report.md"
+
+      - name: Add report to workflow summary
+        if: always()
+        run: |
+          if [ -f "$GITHUB_WORKSPACE/impact-report.md" ]; then
+            cat "$GITHUB_WORKSPACE/impact-report.md" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "## Code Change Impact Review" >> "$GITHUB_STEP_SUMMARY"
+            echo "Analysis did not produce a report. Review the job logs and rerun after resolving the error." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Create or update PR report comment
+        if: github.event.pull_request.head.repo.full_name == github.repository
+        working-directory: trusted/code-impact-agent
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_REPOSITORY_PATH: ${{ github.workspace }}/pr
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: >-
+          python impact_agent.py
+          --repo "$PR_REPOSITORY_PATH"
+          --base "$PR_BASE_SHA"
+          --head "$PR_HEAD_SHA"
+          --post-pr-comment
+          --github-repo "$GITHUB_REPOSITORY"
+          --pr-number "$PR_NUMBER"

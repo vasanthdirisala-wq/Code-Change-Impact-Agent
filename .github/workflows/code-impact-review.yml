@@ -29,19 +29,39 @@ jobs:
           path: pr
           fetch-depth: 0
 
+      - name: Check trusted analyzer availability
+        id: trusted-analyzer
+        run: |
+          if [ -f trusted/code-impact-agent/impact_agent.py ] && [ -f trusted/code-impact-agent/requirements-dev.txt ]; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            {
+              echo "## Code Change Impact Review"
+              echo ""
+              echo "Bootstrap run: the analyzer is not present on the PR base branch, so this PR was not analyzed."
+              echo "After this PR is merged, future PRs will run the analyzer from the trusted base branch."
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "::notice::Analyzer is not available on the PR base; skipping analysis for this bootstrap PR."
+          fi
+
       - name: Set up Python
+        if: steps.trusted-analyzer.outputs.available == 'true'
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
 
       - name: Install trusted analyzer dependencies
+        if: steps.trusted-analyzer.outputs.available == 'true'
         run: python -m pip install -r trusted/code-impact-agent/requirements-dev.txt
 
       - name: Test trusted analyzer
+        if: steps.trusted-analyzer.outputs.available == 'true'
         working-directory: trusted/code-impact-agent
         run: python -m pytest tests -q
 
       - name: Analyze PR
+        if: steps.trusted-analyzer.outputs.available == 'true'
         working-directory: trusted/code-impact-agent
         env:
           PR_REPOSITORY_PATH: ${{ github.workspace }}/pr
@@ -57,16 +77,18 @@ jobs:
 
       - name: Add report to workflow summary
         if: always()
+        env:
+          ANALYZER_AVAILABLE: ${{ steps.trusted-analyzer.outputs.available }}
         run: |
           if [ -f "$GITHUB_WORKSPACE/impact-report.md" ]; then
             cat "$GITHUB_WORKSPACE/impact-report.md" >> "$GITHUB_STEP_SUMMARY"
-          else
+          elif [ "$ANALYZER_AVAILABLE" = "true" ]; then
             echo "## Code Change Impact Review" >> "$GITHUB_STEP_SUMMARY"
             echo "Analysis did not produce a report. Review the job logs and rerun after resolving the error." >> "$GITHUB_STEP_SUMMARY"
           fi
 
       - name: Create or update PR report comment
-        if: github.event.pull_request.head.repo.full_name == github.repository
+        if: steps.trusted-analyzer.outputs.available == 'true' && github.event.pull_request.head.repo.full_name == github.repository
         working-directory: trusted/code-impact-agent
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
